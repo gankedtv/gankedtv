@@ -175,11 +175,11 @@ public class PresenceTrackerTests
     {
         var db = Substitute.For<IDatabase>();
         db.SortedSetAddAsync(Arg.Any<RedisKey>(), Arg.Any<RedisValue>(), Arg.Any<double>())
-            .ThrowsAsync(new RedisConnectionException(ConnectionFailureType.UnableToConnect, "down"));
+            .ThrowsAsync(new RedisConnectionException(ConnectionFailureType.UnableToConnect, CommandFlags.None, "down"));
         db.SortedSetLengthAsync(
                 Arg.Any<RedisKey>(), Arg.Any<double>(), Arg.Any<double>(),
                 Arg.Any<Exclude>(), Arg.Any<CommandFlags>())
-            .ThrowsAsync(new RedisConnectionException(ConnectionFailureType.UnableToConnect, "down"));
+            .ThrowsAsync(new RedisConnectionException(ConnectionFailureType.UnableToConnect, CommandFlags.None, "down"));
         var tracker = TrackerWith(MuxReturning(db), new FakeClock(Start));
 
         // Both ops fall back to the in-process map, so the record is still counted.
