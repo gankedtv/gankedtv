@@ -31,12 +31,9 @@ updates:
       web:
         patterns:
           - "*"
-    # Held back until they work here: TypeScript 7 breaks vue-tsc and typescript-eslint, and Sentry
-    # SDK v11 changes what is collected by default (lift these with #254).
+    # TypeScript 7 has no API yet for vue-tsc and typescript-eslint; lift once vue-tsc supports it.
     ignore:
       - dependency-name: "typescript"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "@sentry/*"
         update-types: ["version-update:semver-major"]
 
   # discord/ — bot (Bun). One PR for all updates (major included).
@@ -54,12 +51,9 @@ updates:
       discord:
         patterns:
           - "*"
-    # Held back until they work here: TypeScript 7 breaks vue-tsc and typescript-eslint, and Sentry
-    # SDK v11 changes what is collected by default (lift these with #254).
+    # `typescript` is TypeScript 6 for typescript-eslint; tsc itself is TypeScript 7 (@typescript/native).
     ignore:
       - dependency-name: "typescript"
-        update-types: ["version-update:semver-major"]
-      - dependency-name: "@sentry/*"
         update-types: ["version-update:semver-major"]
 
   # docker — Dockerfile base images across all three apps. One combined PR.
