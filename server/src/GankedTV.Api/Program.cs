@@ -34,7 +34,7 @@ using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-using Sentry.Extensibility;
+using Sentry.Extensions.Logging;
 using System.Globalization;
 using System.Text;
 
@@ -112,8 +112,11 @@ builder.WebHost.UseSentry(o =>
             out var rate)
             ? rate
             : builder.Configuration.GetValue("Sentry:TracesSampleRate", 0.01);
+    var scrubber = new SentryPiiScrubber();
+    o.AddEventProcessor(scrubber);
+    o.AddTransactionProcessor(scrubber);
+    o.AddLogEntryFilter(SentryPiiScrubber.IsFrameworkInfoLog);
 });
-builder.Services.AddSingleton<ISentryEventProcessor, SentryPiiScrubber>();
 
 // Add services to the container.
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
