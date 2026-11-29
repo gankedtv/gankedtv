@@ -1,9 +1,21 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { Breadcrumb, ErrorEvent } from '@sentry/vue'
 import * as Sentry from '@sentry/vue'
-import { scrubEvent, scrubBreadcrumb, reportPlaybackFailure, notePlaybackRecovery } from '../sentry'
+import {
+  beforeSend,
+  scrubEvent,
+  scrubBreadcrumb,
+  reportPlaybackFailure,
+  notePlaybackRecovery,
+  notePlayerState,
+} from '../sentry'
+import { isReloadingForNewBuild } from '../staleBuild'
 
 vi.mock('@sentry/vue', () => ({ captureMessage: vi.fn(), addBreadcrumb: vi.fn() }))
+vi.mock('../staleBuild', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../staleBuild')>()),
+  isReloadingForNewBuild: vi.fn(() => false),
+}))
 
 describe('scrubEvent', () => {
   it('drops request headers and cookies', () => {
@@ -32,6 +44,31 @@ describe('scrubEvent', () => {
   it('passes an event without request data through unchanged', () => {
     const event = { message: 'boom' } as ErrorEvent
     expect(scrubEvent(event)).toBe(event)
+  })
+})
+
+describe('beforeSend', () => {
+  const chunkError = new TypeError(
+    'Failed to fetch dynamically imported module: https://ganked.tv/assets/GamesView-abc.js',
+  )
+
+  it('drops the chunk error a stale-build reload is handling', () => {
+    vi.mocked(isReloadingForNewBuild).mockReturnValueOnce(true)
+    expect(beforeSend({} as ErrorEvent, { originalException: chunkError })).toBeNull()
+  })
+
+  it('reports the chunk error when no reload was started (the asset is really missing)', () => {
+    const event = { message: 'chunk' } as ErrorEvent
+    expect(beforeSend(event, { originalException: chunkError })).toBe(event)
+  })
+
+  it('still scrubs and reports other errors during a reload', () => {
+    vi.mocked(isReloadingForNewBuild).mockReturnValueOnce(true)
+    const event = { request: { url: '/feed', cookies: { refresh: 'rt' } } } as unknown as ErrorEvent
+
+    const out = beforeSend(event, { originalException: new Error('boom') })
+
+    expect(out?.request?.cookies).toBeUndefined()
   })
 })
 
@@ -105,5 +142,16 @@ describe('playback reporting', () => {
       data: { clipId: 'clp_01' },
     })
     expect(Sentry.captureMessage).not.toHaveBeenCalled()
+  })
+
+  it('records a player state change as an info breadcrumb', () => {
+    notePlayerState('pause', { mode: 'direct', readyState: 4, currentTime: 1.5 })
+
+    expect(Sentry.addBreadcrumb).toHaveBeenCalledWith({
+      category: 'playback',
+      level: 'info',
+      message: 'pause',
+      data: { mode: 'direct', readyState: 4, currentTime: 1.5 },
+    })
   })
 })
