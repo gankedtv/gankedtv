@@ -67,7 +67,7 @@ services:
       # SSH tunnel, or set MINIO_CONSOLE_BIND= (empty) to publish on all interfaces behind your proxy.
       - "${MINIO_CONSOLE_BIND-127.0.0.1:}${MINIO_CONSOLE_PORT:-9001}:9001"
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/cluster"]
       interval: 10s
       timeout: 5s
       retries: 5
