@@ -26,8 +26,9 @@ public sealed class S3Fixture : IAsyncLifetime
     // The container backend is MinIO — Testcontainers.Minio is currently the only
     // lightweight S3-compatible module. Swapping to a different S3 server (LocalStack,
     // SeaweedFS, Garage, ...) would replace this builder and the port constant; the rest
-    // of the fixture is generic S3 SDK usage.
-    private readonly MinioContainer _container = new MinioBuilder("quay.io/minio/minio:RELEASE.2024-12-18T13-15-44Z")
+    // of the fixture is generic S3 SDK usage. The image is the community fork by pgsty:
+    // MinIO's own images are no longer pullable from quay.io or Docker Hub (#235 moves to Garage).
+    private readonly MinioContainer _container = new MinioBuilder("pgsty/minio:RELEASE.2026-08-04T00-00-00Z")
         .WithUsername(TestAccessKey)
         .WithPassword(TestSecretKey)
         .Build();

@@ -413,7 +413,9 @@ describe('ClipView playback errors', () => {
     Object.defineProperty(restarted, 'currentTime', {
       configurable: true,
       get: () => resumedAt,
-      set: (t: number) => (resumedAt = t),
+      set: (t: number) => {
+        resumedAt = t
+      },
     })
     restarted.dispatchEvent(new Event('loadedmetadata'))
 
