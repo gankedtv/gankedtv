@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { stripSensitiveParams, trackPageView } from '@/lib/analytics'
+import { isChunkLoadError, reloadForNewBuild } from '@/lib/staleBuild'
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -182,6 +183,14 @@ router.beforeEach((to) => {
 // params (OAuth token/refresh on /auth/callback, etc.) are stripped before they reach analytics.
 router.afterEach((to) => {
   trackPageView(stripSensitiveParams(to.fullPath))
+})
+
+// A route chunk from the previous deploy is gone: load the page the user was going to in full,
+// instead of leaving them on a dead click.
+router.onError((err, to) => {
+  if (isChunkLoadError(err) && reloadForNewBuild(router.resolve(to).href)) return
+  // Any onError handler switches off vue-router's own console.error.
+  console.error(err)
 })
 
 export default router
