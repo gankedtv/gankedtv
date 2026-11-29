@@ -8,7 +8,7 @@ GankedTV is a social media platform for sharing gaming clips. It uses a monorepo
 
 ## Tech Stack
 
-- **Server:** C# / .NET 10, Entity Framework Core (PostgreSQL), AWS S3 SDK
+- **Server:** C# / .NET 11, Entity Framework Core (PostgreSQL), AWS S3 SDK
 - **Web:** Vue 3, TypeScript, Vite, Vitest, Bun
 - **Infrastructure:** PostgreSQL, MinIO (S3-compatible storage)
 
@@ -282,7 +282,7 @@ bot also reads the root `.env`). Full table in
 
 ```
 gankedtv/
-├── server/                   # .NET 10 backend
+├── server/                   # .NET 11 backend
 │   ├── src/GankedTV.Api/     # Main API project
 │   └── tests/GankedTV.Api.Tests/  # xUnit tests with FluentAssertions
 ├── web/                      # Vue 3 frontend (Bun + Vite)
