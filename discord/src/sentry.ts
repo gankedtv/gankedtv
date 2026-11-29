@@ -32,6 +32,17 @@ export function initSentry(config: Config, sdk: SentrySdk = Sentry): void {
     environment: config.DISCORD_SENTRY_ENVIRONMENT?.trim() || process.env.NODE_ENV || 'development',
     release: config.DISCORD_SENTRY_RELEASE?.trim() || gitShortSha() || pkg.version,
     tracesSampleRate,
-    sendDefaultPii: false,
+    // v11 collects user info, cookies, headers, bodies and DB query data unless told not to.
+    // v11 also records outgoing fetches; their query strings can carry presigned-URL signatures.
+    dataCollection: {
+      userInfo: false,
+      cookies: false,
+      httpHeaders: false,
+      httpBodies: [],
+      urlQueryParams: false,
+      databaseQueryData: false,
+    },
+    // GlitchTip drops streamed spans (the v11 default) but ingests transactions.
+    traceLifecycle: 'static',
   });
 }

@@ -47,7 +47,15 @@ describe('initSentry', () => {
       environment: 'production',
       release: 'gankedtv-discord@1.2.3',
       tracesSampleRate: 0.25,
-      sendDefaultPii: false,
+      dataCollection: {
+        userInfo: false,
+        cookies: false,
+        httpHeaders: false,
+        httpBodies: [],
+        urlQueryParams: false,
+        databaseQueryData: false,
+      },
+      traceLifecycle: 'static',
     });
   });
 
