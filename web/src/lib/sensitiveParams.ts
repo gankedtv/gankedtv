@@ -3,7 +3,7 @@
 // The OAuth callback lands on /auth/callback?token=<JWT>&refresh=<token>, so a naive
 // `trackPageView(to.fullPath)` or a captured error URL would otherwise leak a 30-day refresh token.
 
-const SENSITIVE_QUERY_KEYS = new Set([
+export const SENSITIVE_QUERY_KEYS = new Set([
   'token',
   'refresh',
   'code',
