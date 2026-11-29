@@ -1,6 +1,6 @@
 # Dedicated GPU encoder image: gankedtv-server (the same API/worker binary) + an NVENC-capable
 # ffmpeg, for the box that runs the compress + JIT (+ thumbnail) media workers on its GPU. The base
-# gankedtv-server image ships Debian's SOFTWARE ffmpeg, so av1_nvenc / h264_nvenc would fail at
+# gankedtv-server image ships Ubuntu's SOFTWARE ffmpeg, so av1_nvenc / h264_nvenc would fail at
 # encode time; this layer drops in a static NVENC build and points FFMPEG_PATH / FFPROBE_PATH at it.
 # NVENC needs the host's NVIDIA driver libs at runtime, provided by GPU passthrough (TrueNAS Scale
 # apps wire this out of the box). Nothing in the image is GPU-specific until those libs are present,
@@ -22,7 +22,7 @@ FROM ${BASE_IMAGE}
 # build works — but verify av1_nvenc actually opens on the host driver first). Downloaded from the
 # GitHub release (stable asset URL) rather than repo.jellyfin.org, whose mirror prunes older
 # versions and 410s on a pinned path.
-ARG FFMPEG_URL=https://github.com/jellyfin/jellyfin-ffmpeg/releases/download/v7.1.4-3/jellyfin-ffmpeg_7.1.4-3_portable_linux64-gpl.tar.xz
+ARG FFMPEG_URL=https://github.com/jellyfin/jellyfin-ffmpeg/releases/download/v8.1.3-2/jellyfin-ffmpeg_8.1.3-2_portable_linux64-gpl.tar.xz
 
 USER root
 # Extraction is layout-agnostic: jellyfin's portable tarball drops static ffmpeg/ffprobe at the
