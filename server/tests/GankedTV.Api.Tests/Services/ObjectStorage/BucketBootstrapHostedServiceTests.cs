@@ -92,15 +92,17 @@ public class BucketBootstrapHostedServiceTests
     public async Task StartAsync_RetriesWhileStorageIsStillStarting()
     {
         var storage = Substitute.For<IObjectStorageService>();
-        // The SDK throws the bare HttpRequestException on a refused connection.
+        // The SDK throws the bare HttpRequestException on a refused connection, and the inner
+        // TimeoutException of an HttpClient timeout.
         FailThenSucceed(storage,
             new HttpRequestException("Connection refused (minio:9000)"),
             NotInitialized(),
+            new TimeoutException("The operation was canceled."),
             new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout"));
 
         await Build(storage).StartAsync(CancellationToken.None);
 
-        await storage.Received(4).EnsureBucketsAsync(Arg.Any<CancellationToken>());
+        await storage.Received(5).EnsureBucketsAsync(Arg.Any<CancellationToken>());
     }
 
     [Theory]

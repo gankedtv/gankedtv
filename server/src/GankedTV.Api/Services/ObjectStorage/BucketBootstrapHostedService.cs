@@ -68,8 +68,9 @@ public sealed class BucketBootstrapHostedService : IHostedService
     private static bool IsTransient(Exception ex) => ex switch
     {
         AmazonServiceException { StatusCode: var status } => (int)status is 500 or 502 or 503 or 504,
-        // Connection refused or reset, or a timeout: the caller already ruled out host shutdown.
-        HttpRequestException or IOException or OperationCanceledException => true,
+        // Connection refused or reset, or a timeout (the SDK unwraps an HttpClient timeout to its
+        // inner TimeoutException): the caller already ruled out host shutdown.
+        HttpRequestException or IOException or OperationCanceledException or TimeoutException => true,
         _ => false,
     };
 }
