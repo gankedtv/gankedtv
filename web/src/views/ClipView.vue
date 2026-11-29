@@ -12,6 +12,7 @@ import { useAuthStore } from '@/stores/auth'
 import { safeImageUrl } from '@/lib/url'
 import {
   notePlaybackRecovery,
+  notePlayerState,
   reportPlaybackFailure,
   type PlaybackFailure,
   type PlaybackMode,
@@ -91,7 +92,24 @@ let forceJit = false
 // Where a restart picks up: a recovery shouldn't turn a failed seek into a replay from 0:00.
 let resumeFrom: { time: number; paused: boolean } | null = null
 let skipAutoplay = false
-let mediaWatch: { el: HTMLVideoElement; onError: () => void; onPlaying: () => void } | null = null
+let mediaWatch: {
+  el: HTMLVideoElement
+  onError: () => void
+  onPlaying: () => void
+  onState: (e: Event) => void
+} | null = null
+// Breadcrumbs only: WebKit reports the player's DOMExceptions without a stack. The webkit*
+// events are iOS native fullscreen and picture-in-picture.
+const PLAYER_STATE_EVENTS = [
+  'play',
+  'pause',
+  'waiting',
+  'emptied',
+  'loadedmetadata',
+  'webkitbeginfullscreen',
+  'webkitendfullscreen',
+  'webkitpresentationmodechanged',
+]
 // A representative AV1 codec string for capability detection.
 const AV1_MIME = 'video/mp4; codecs="av01.0.05M.08"'
 const JIT_POLL_MS = 2000
@@ -562,17 +580,22 @@ function watchMediaElement(el: HTMLVideoElement, mode: PlaybackMode) {
   const onPlaying = () => {
     awaitingPlayback = false
   }
+  const onState = (e: Event) =>
+    notePlayerState(e.type, { mode, readyState: el.readyState, currentTime: el.currentTime })
   // hls.js surfaces the element's errors through Hls.Events.ERROR; handling both would spend
   // two recoveries on one failure.
   if (mode !== 'hls.js') el.addEventListener('error', onError)
   el.addEventListener('playing', onPlaying)
-  mediaWatch = { el, onError, onPlaying }
+  for (const type of PLAYER_STATE_EVENTS) el.addEventListener(type, onState)
+  mediaWatch = { el, onError, onPlaying, onState }
 }
 
 function detachMediaWatch() {
   if (mediaWatch) {
     mediaWatch.el.removeEventListener('error', mediaWatch.onError)
     mediaWatch.el.removeEventListener('playing', mediaWatch.onPlaying)
+    for (const type of PLAYER_STATE_EVENTS)
+      mediaWatch.el.removeEventListener(type, mediaWatch.onState)
     mediaWatch = null
   }
 }

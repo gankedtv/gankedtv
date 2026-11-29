@@ -1,6 +1,6 @@
 import * as Sentry from '@sentry/bun';
 
-import type { ApiClient, ClipFeedItem } from './api.ts';
+import { ApiUnavailableError, type ApiClient, type ClipFeedItem } from './api.ts';
 import type { Db, Subscription } from './db.ts';
 import { matchingSubscriptions } from './filters.ts';
 
@@ -8,6 +8,10 @@ import { matchingSubscriptions } from './filters.ts';
 // Tracked in discord_bot_state under this key. On boot, the poller seeds it to
 // "now" so a fresh install doesn't backfill the entire history.
 const STATE_KEY = 'last_clip_created_at';
+
+// An API restart fails a few rounds and then recovers by itself, and the cursor makes sure no clip
+// is skipped. Only an outage that lasts longer than this is worth an error event.
+const API_OUTAGE_REPORT_MS = 5 * 60_000;
 
 export type PollerLogger = {
   info(message: string, fields?: Record<string, unknown>): void;
@@ -212,12 +216,23 @@ export function startPoller(
     // same clips (post-log dedupe still prevents double-sends, but wastes API
     // calls and creates avoidable DB churn).
     let inFlight = false;
+    let outage: { since: number; reported: boolean } | null = null;
     const tick = async () => {
       if (signal.aborted || inFlight) return;
       inFlight = true;
       try {
         await pollOnce(deps);
+        outage = null;
       } catch (err) {
+        if (err instanceof ApiUnavailableError) {
+          outage ??= { since: Date.now(), reported: false };
+          deps.log.warn('API unavailable; retrying next round', { err: String(err) });
+          if (!outage.reported && Date.now() - outage.since >= API_OUTAGE_REPORT_MS) {
+            outage.reported = true;
+            Sentry.captureException(err);
+          }
+          return;
+        }
         deps.log.error('poll round threw', { err: String(err) });
         // The loop swallows per-round errors to stay resilient, so report them explicitly here.
         Sentry.captureException(err);

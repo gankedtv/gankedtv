@@ -76,6 +76,15 @@ export type ApiClient = {
 // separate from the DB statement_timeout in db.ts.
 const FETCH_TIMEOUT_MS = 10_000;
 
+// No usable answer from the API: it is down or restarting (a deploy, a host reboot). The poller
+// expects these to clear up on their own; any other error is a real bug.
+export class ApiUnavailableError extends Error {
+  override name = 'ApiUnavailableError';
+}
+
+// The reverse proxy answered, but the API behind it did not (yet).
+const UNAVAILABLE_STATUSES = new Set([502, 503, 504]);
+
 export function createApi(baseUrl: string, fetchImpl: typeof fetch = fetch): ApiClient {
   const get = async <T>(
     path: string,
@@ -97,15 +106,27 @@ export function createApi(baseUrl: string, fetchImpl: typeof fetch = fetch): Api
         signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (err) {
-      if (err instanceof Error && err.name === 'TimeoutError') {
-        throw new Error(`GET ${url.pathname} timed out after ${timeoutMs}ms`, { cause: err });
-      }
-      throw err;
+      const reason =
+        err instanceof Error && err.name === 'TimeoutError'
+          ? `timed out after ${timeoutMs}ms`
+          : `failed: ${String(err)}`;
+      throw new ApiUnavailableError(`GET ${url.pathname} ${reason}`, { cause: err });
     }
     if (!res.ok) {
-      throw new Error(`GET ${url.pathname} → ${res.status}`);
+      const message = `GET ${url.pathname} → ${res.status}`;
+      throw UNAVAILABLE_STATUSES.has(res.status)
+        ? new ApiUnavailableError(message)
+        : new Error(message);
     }
-    return (await res.json()) as T;
+    try {
+      return (await res.json()) as T;
+    } catch (err) {
+      // Invalid JSON is a real bug; a body cut off by the timeout or a reset is the outage case.
+      if (err instanceof SyntaxError) throw err;
+      throw new ApiUnavailableError(`GET ${url.pathname} body read failed: ${String(err)}`, {
+        cause: err,
+      });
+    }
   };
 
   return {

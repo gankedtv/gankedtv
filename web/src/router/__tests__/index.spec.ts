@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, beforeAll, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { useAuthStore } from '@/stores/auth'
 import { trackPageView } from '@/lib/analytics'
+import { reloadForNewBuild } from '@/lib/staleBuild'
 import type { Router } from 'vue-router'
 
 // Keep the real stripSensitiveParams (so the redaction is exercised end-to-end) but spy on
@@ -18,6 +19,11 @@ vi.mock('vue-router', async () => {
   const actual = await vi.importActual<typeof import('vue-router')>('vue-router')
   return { ...actual, createWebHistory: actual.createMemoryHistory }
 })
+
+vi.mock('@/lib/staleBuild', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/staleBuild')>()),
+  reloadForNewBuild: vi.fn(() => true),
+}))
 
 vi.mock('@/views/HomeView.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/views/LoginView.vue', () => ({ default: { template: '<div />' } }))
@@ -215,5 +221,48 @@ describe('reels routes', () => {
     await router.push('/feed/reels/clp_42')
     expect(router.currentRoute.value.name).toBe('reel-clip')
     expect(router.currentRoute.value.params.id).toBe('clp_42')
+  })
+})
+
+describe('stale build recovery', () => {
+  it('loads the target route in full when its chunk is gone after a deploy', async () => {
+    vi.mocked(reloadForNewBuild).mockClear()
+    // A guard error reaches router.onError the same way a failed lazy import does.
+    const remove = router.beforeEach(() => {
+      throw new TypeError('Failed to fetch dynamically imported module: /assets/LoginView-old.js')
+    })
+    await router.push('/login?redirect=%2Fupload').catch(() => {})
+    remove()
+
+    expect(reloadForNewBuild).toHaveBeenCalledWith('/login?redirect=/upload')
+  })
+
+  it('still logs other navigation errors, as vue-router does without a handler', async () => {
+    vi.mocked(reloadForNewBuild).mockClear()
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const boom = new Error('boom')
+    const remove = router.beforeEach(() => {
+      throw boom
+    })
+    await router.push('/login').catch(() => {})
+    remove()
+
+    expect(reloadForNewBuild).not.toHaveBeenCalled()
+    expect(consoleError).toHaveBeenCalledWith(boom)
+    consoleError.mockRestore()
+  })
+
+  it('logs the chunk error when it fails again right after a reload', async () => {
+    vi.mocked(reloadForNewBuild).mockReturnValueOnce(false)
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const missing = new TypeError('Failed to fetch dynamically imported module: /assets/x.js')
+    const remove = router.beforeEach(() => {
+      throw missing
+    })
+    await router.push('/login').catch(() => {})
+    remove()
+
+    expect(consoleError).toHaveBeenCalledWith(missing)
+    consoleError.mockRestore()
   })
 })

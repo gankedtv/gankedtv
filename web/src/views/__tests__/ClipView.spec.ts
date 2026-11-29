@@ -44,7 +44,11 @@ vi.mock('hls.js', () => ({
     destroy() {}
   },
 }))
-vi.mock('@/lib/sentry', () => ({ reportPlaybackFailure: vi.fn(), notePlaybackRecovery: vi.fn() }))
+vi.mock('@/lib/sentry', () => ({
+  reportPlaybackFailure: vi.fn(),
+  notePlaybackRecovery: vi.fn(),
+  notePlayerState: vi.fn(),
+}))
 
 const getDetail = vi.fn()
 const getByShareCode = vi.fn()
@@ -217,7 +221,7 @@ describe('ClipView autoplay', () => {
     expect(wrapper.find('video').element.muted).toBe(false)
   })
 
-  it('retires the tap overlay when playback starts from Plyr\u2019s own controls', async () => {
+  it('retires the tap overlay when playback starts from Plyr’s own controls', async () => {
     // The overlay clears the control bar, so playback can start without it being clicked.
     play.mockRejectedValue(new DOMException('blocked', 'NotAllowedError'))
     const wrapper = await mountClip()
