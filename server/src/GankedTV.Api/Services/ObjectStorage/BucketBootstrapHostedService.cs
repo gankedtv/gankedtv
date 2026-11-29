@@ -28,19 +28,26 @@ public sealed class BucketBootstrapHostedService : IHostedService
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         var deadline = DateTime.UtcNow + RetryWindow;
+        // Cuts off a storage call still running at the deadline; the retry check covers the delays.
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        budget.CancelAfter(RetryWindow);
         var delay = FirstRetryDelay;
         while (true)
         {
             try
             {
-                await _storage.EnsureBucketsAsync(cancellationToken);
+                await _storage.EnsureBucketsAsync(budget.Token);
                 _logger.LogInformation(
                     "Object storage ready at {Endpoint} (buckets: {Clips}, {Thumbnails})",
                     _options.Endpoint, _options.ClipsBucket, _options.ThumbnailsBucket);
                 return;
             }
-            catch (Exception ex) when (!cancellationToken.IsCancellationRequested
-                && IsTransient(ex) && DateTime.UtcNow + delay < deadline)
+            catch when (cancellationToken.IsCancellationRequested)
+            {
+                // Host shutdown, not a storage failure.
+                throw;
+            }
+            catch (Exception ex) when (IsTransient(ex) && DateTime.UtcNow + delay < deadline)
             {
                 _logger.LogWarning(ex, "Object storage not ready yet; retrying in {Delay}", delay);
                 await Task.Delay(delay, cancellationToken);

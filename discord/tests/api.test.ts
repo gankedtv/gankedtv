@@ -184,4 +184,30 @@ describe('createApi unavailable API', () => {
     expect(err).toBeInstanceOf(Error);
     expect(err).not.toBeInstanceOf(ApiUnavailableError);
   });
+
+  test('a body cut off after the headers is an ApiUnavailableError', async () => {
+    const reset = new TypeError('socket connection was closed unexpectedly');
+    const cutOff = new ReadableStream({
+      start(controller) {
+        controller.error(reset);
+      },
+    });
+    const api = createApi(
+      'http://api.test',
+      mock(async () => new Response(cutOff, { status: 200 })) as unknown as typeof fetch,
+    );
+    const err = await api.getFeed().catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiUnavailableError);
+    expect((err as Error).message).toStartWith('GET /clips/feed body read failed: ');
+  });
+
+  test('invalid JSON is a real error, not an outage', async () => {
+    const api = createApi(
+      'http://api.test',
+      mock(async () => new Response('<html>', { status: 200 })) as unknown as typeof fetch,
+    );
+    const err = await api.getFeed().catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(SyntaxError);
+    expect(err).not.toBeInstanceOf(ApiUnavailableError);
+  });
 });

@@ -26,7 +26,13 @@ export function reloadForNewBuild(path: string): boolean {
     return false
   }
   reloading = true
-  window.location.assign(path)
+  const target = new URL(path, window.location.href)
+  // Assigning the current URL with a #fragment only scrolls; it doesn't load the page again.
+  if (target.pathname === window.location.pathname && target.search === window.location.search) {
+    window.location.reload()
+  } else {
+    window.location.assign(path)
+  }
   return true
 }
 

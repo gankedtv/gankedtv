@@ -27,11 +27,19 @@ describe('isChunkLoadError', () => {
 
 describe('reloadForNewBuild', () => {
   const assign = vi.fn()
+  const reload = vi.fn()
 
   beforeEach(() => {
     sessionStorage.clear()
     assign.mockReset()
-    vi.stubGlobal('location', { assign })
+    reload.mockReset()
+    vi.stubGlobal('location', {
+      href: 'https://ganked.tv/clips#top',
+      pathname: '/clips',
+      search: '',
+      assign,
+      reload,
+    })
   })
 
   afterEach(() => {
@@ -47,7 +55,18 @@ describe('reloadForNewBuild', () => {
     expect(reloadForNewBuild('/games')).toBe(true)
 
     expect(assign).toHaveBeenCalledWith('/games')
+    expect(reload).not.toHaveBeenCalled()
     expect(isReloadingForNewBuild()).toBe(true)
+  })
+
+  // The first navigation of a page load fails while the URL already is the target.
+  it('reloads when the target is the current page, also with a #fragment', async () => {
+    const { reloadForNewBuild } = await load()
+
+    expect(reloadForNewBuild('/clips#top')).toBe(true)
+
+    expect(reload).toHaveBeenCalledTimes(1)
+    expect(assign).not.toHaveBeenCalled()
   })
 
   it('does not reload again within 10 s, so a really missing asset surfaces', async () => {

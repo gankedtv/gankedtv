@@ -3,6 +3,8 @@ using Amazon.Runtime;
 using Amazon.S3;
 using FluentAssertions;
 using GankedTV.Api.Services.ObjectStorage;
+using GankedTV.Api.Tests.TestSupport;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
@@ -11,8 +13,11 @@ namespace GankedTV.Api.Tests.Services.ObjectStorage;
 
 public class BucketBootstrapHostedServiceTests
 {
+    private const string CriticalMessage = "Failed to bootstrap object storage buckets — aborting startup";
+
     private static BucketBootstrapHostedService Build(
-        IObjectStorageService storage, TimeSpan? retryWindow = null)
+        IObjectStorageService storage, TimeSpan? retryWindow = null,
+        ILogger<BucketBootstrapHostedService>? logger = null)
     {
         var opts = Options.Create(new S3Options
         {
@@ -22,7 +27,7 @@ public class BucketBootstrapHostedServiceTests
             ClipsBucket = "clips",
             ThumbnailsBucket = "thumbnails",
         });
-        return new BucketBootstrapHostedService(storage, opts, NullLogger<BucketBootstrapHostedService>.Instance)
+        return new BucketBootstrapHostedService(storage, opts, logger ?? NullLogger<BucketBootstrapHostedService>.Instance)
         {
             RetryWindow = retryWindow ?? TimeSpan.FromSeconds(5),
             FirstRetryDelay = TimeSpan.FromMilliseconds(1),
@@ -42,14 +47,22 @@ public class BucketBootstrapHostedServiceTests
     }
 
     [Fact]
-    public async Task StartAsync_InvokesEnsureBucketsAsyncOnceWithToken()
+    public async Task StartAsync_InvokesEnsureBucketsAsyncOnceWithATokenTheHostCancels()
     {
         var storage = Substitute.For<IObjectStorageService>();
-        var cts = new CancellationTokenSource();
+        using var cts = new CancellationTokenSource();
+        var canceledWithHost = false;
+        storage.EnsureBucketsAsync(Arg.Any<CancellationToken>()).Returns(call =>
+        {
+            cts.Cancel();
+            canceledWithHost = call.Arg<CancellationToken>().IsCancellationRequested;
+            return Task.CompletedTask;
+        });
 
         await Build(storage).StartAsync(cts.Token);
 
-        await storage.Received(1).EnsureBucketsAsync(cts.Token);
+        canceledWithHost.Should().BeTrue();
+        await storage.Received(1).EnsureBucketsAsync(Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -118,6 +131,22 @@ public class BucketBootstrapHostedServiceTests
     }
 
     [Fact]
+    public async Task StartAsync_CutsOffACallStillRunningAtTheDeadline()
+    {
+        var storage = Substitute.For<IObjectStorageService>();
+        storage.EnsureBucketsAsync(Arg.Any<CancellationToken>())
+            .Returns(call => Task.Delay(Timeout.Infinite, call.Arg<CancellationToken>()));
+        var capturing = new CapturingLoggerProvider();
+        using var factory = LoggerFactory.Create(b => b.AddProvider(capturing));
+
+        var act = async () => await Build(storage, TimeSpan.FromMilliseconds(100),
+            factory.CreateLogger<BucketBootstrapHostedService>()).StartAsync(CancellationToken.None);
+
+        await act.Should().ThrowWithinAsync<OperationCanceledException>(TimeSpan.FromSeconds(5));
+        capturing.Messages.Should().Contain(CriticalMessage);
+    }
+
+    [Fact]
     public async Task StartAsync_StopsRetryingWhenTheHostShutsDown()
     {
         var storage = Substitute.For<IObjectStorageService>();
@@ -128,10 +157,14 @@ public class BucketBootstrapHostedServiceTests
                 cts.Cancel();
                 return Task.FromException(NotInitialized());
             });
+        var capturing = new CapturingLoggerProvider();
+        using var factory = LoggerFactory.Create(b => b.AddProvider(capturing));
 
-        var act = async () => await Build(storage).StartAsync(cts.Token);
+        var act = async () => await Build(storage, logger: factory.CreateLogger<BucketBootstrapHostedService>())
+            .StartAsync(cts.Token);
 
         await act.Should().ThrowAsync<AmazonS3Exception>();
         await storage.Received(1).EnsureBucketsAsync(Arg.Any<CancellationToken>());
+        capturing.Messages.Should().NotContain(CriticalMessage);
     }
 }

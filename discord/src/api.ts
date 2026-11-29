@@ -118,7 +118,15 @@ export function createApi(baseUrl: string, fetchImpl: typeof fetch = fetch): Api
         ? new ApiUnavailableError(message)
         : new Error(message);
     }
-    return (await res.json()) as T;
+    try {
+      return (await res.json()) as T;
+    } catch (err) {
+      // Invalid JSON is a real bug; a body cut off by the timeout or a reset is the outage case.
+      if (err instanceof SyntaxError) throw err;
+      throw new ApiUnavailableError(`GET ${url.pathname} body read failed: ${String(err)}`, {
+        cause: err,
+      });
+    }
   };
 
   return {
