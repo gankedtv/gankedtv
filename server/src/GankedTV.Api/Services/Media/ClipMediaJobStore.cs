@@ -37,7 +37,7 @@ public sealed class ClipMediaJobStore : IClipMediaJobStore
         // just avoids a tracker entry we don't need (the follow-up write goes through
         // ExecuteUpdateAsync, which bypasses the tracker anyway).
         var rows = await _db.Clips
-            .FromSqlInterpolated($@"
+            .FromSql($@"
                 SELECT *
                 FROM clips
                 WHERE status = {status}
@@ -275,7 +275,7 @@ public sealed class ClipMediaJobStore : IClipMediaJobStore
         await using var tx = await _db.Database.BeginTransactionAsync(ct);
 
         var rows = await _db.Clips
-            .FromSqlInterpolated($@"
+            .FromSql($@"
                 SELECT *
                 FROM clips
                 WHERE status = {importingStatus}

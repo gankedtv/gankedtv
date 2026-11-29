@@ -26,7 +26,7 @@ public sealed class ClipStreamJobStore : IClipStreamJobStore
         // Concurrent requests can't stack duplicates (clip_id PK); pending/in-flight rows and
         // freshly-failed rows (within cooldown) are left untouched by the conditional DO UPDATE.
         var retryCutoff = _clock.GetUtcNow() - FailedRetryCooldown;
-        await _db.Database.ExecuteSqlInterpolatedAsync($@"
+        await _db.Database.ExecuteSqlAsync($@"
             INSERT INTO clip_stream_jobs (clip_id, status, processing_attempts, created_at, updated_at)
             VALUES ({clipId}, 'pending', 0, now(), now())
             ON CONFLICT (clip_id) DO UPDATE
@@ -55,7 +55,7 @@ public sealed class ClipStreamJobStore : IClipStreamJobStore
         // It's two statements rather than an UPDATE … WHERE id = (SELECT … FOR UPDATE), but keeps
         // the lock + claim atomic and the code readable — don't "optimize" into one statement.
         var rows = await _db.ClipStreamJobs
-            .FromSqlInterpolated($@"
+            .FromSql($@"
                 SELECT *
                 FROM clip_stream_jobs
                 WHERE status = 'pending'

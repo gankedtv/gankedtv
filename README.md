@@ -4,14 +4,14 @@ Social media platform to share your gaming clips.
 
 ## Tech Stack
 
-- **Backend:** C# (.NET 10)
+- **Backend:** C# (.NET 11)
 - **Frontend:** Vue 3 + TypeScript (Bun)
 - **Database:** PostgreSQL
 - **Storage:** S3 (MinIO)
 
 ## Prerequisites
 
-- [.NET 10 SDK](https://dotnet.microsoft.com/download)
+- [.NET 11 SDK](https://dotnet.microsoft.com/download)
 - [Bun](https://bun.sh)
 - [Docker](https://www.docker.com/get-started)
 - **ffmpeg** (provides `ffmpeg` and `ffprobe`) — required for the thumbnail-generation worker.

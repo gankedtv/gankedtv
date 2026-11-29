@@ -52,7 +52,7 @@ public static class LikesEndpoints
         // double-click OR two concurrent requests from the same user) into a 0-row insert, so we
         // only bump the counter when the row was actually new. `created_at` falls back to the
         // column's DEFAULT now() from the migration.
-        var inserted = await db.Database.ExecuteSqlInterpolatedAsync(
+        var inserted = await db.Database.ExecuteSqlAsync(
             $"INSERT INTO likes (user_id, clip_id) VALUES ({userId}, {id}) ON CONFLICT DO NOTHING",
             ct);
 

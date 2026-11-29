@@ -57,7 +57,7 @@ public static class FollowsEndpoints
 
         // ON CONFLICT DO NOTHING collapses both sequential double-clicks and concurrent
         // requests from the same follower into a single row — same pattern as Like.
-        var inserted = await db.Database.ExecuteSqlInterpolatedAsync(
+        var inserted = await db.Database.ExecuteSqlAsync(
             $"INSERT INTO follows (follower_id, followee_id) VALUES ({followerId}, {target.Id}) ON CONFLICT DO NOTHING",
             ct);
 

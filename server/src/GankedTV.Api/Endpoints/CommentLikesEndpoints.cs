@@ -47,7 +47,7 @@ public static class CommentLikesEndpoints
 
         // ON CONFLICT collapses a double-click into a 0-row insert, so the counter only moves
         // when the row was actually new.
-        var inserted = await db.Database.ExecuteSqlInterpolatedAsync(
+        var inserted = await db.Database.ExecuteSqlAsync(
             $"INSERT INTO comment_likes (user_id, comment_id) VALUES ({userId}, {id}) ON CONFLICT DO NOTHING",
             ct);
 
