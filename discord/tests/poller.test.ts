@@ -1,6 +1,12 @@
-import { describe, expect, test, mock } from 'bun:test';
+import { describe, expect, test, mock, setSystemTime, spyOn } from 'bun:test';
+import * as Sentry from '@sentry/bun';
 import { pollOnce, startPoller, type Fanout, type PollerLogger } from '../src/poller.ts';
-import type { ApiClient, ClipFeedItem, ClipFeedResponse } from '../src/api.ts';
+import {
+  ApiUnavailableError,
+  type ApiClient,
+  type ClipFeedItem,
+  type ClipFeedResponse,
+} from '../src/api.ts';
 import type { Db, Subscription } from '../src/db.ts';
 import { clip, subscription } from './factories.ts';
 
@@ -548,5 +554,91 @@ describe('startPoller', () => {
     await loopDone;
 
     expect(errLog).toHaveBeenCalled();
+  });
+
+  test('an API outage logs a warning per round and one error event after 5 minutes', async () => {
+    const capture = spyOn(Sentry, 'captureException').mockImplementation(() => '');
+    const warn = mock(() => {});
+    const error = mock(() => {});
+    let apiDown = true;
+    const api: ApiClient = {
+      ...stubApi([]),
+      async getFeed() {
+        if (apiDown) throw new ApiUnavailableError('GET /clips/feed → 503');
+        return { items: [], nextCursor: null };
+      },
+    };
+    const start = new Date('2026-11-22T04:15:00Z').getTime();
+    const at = (minutes: number) => setSystemTime(new Date(start + minutes * 60_000));
+    const abort = new AbortController();
+    try {
+      at(0);
+      const loopDone = startPoller(
+        {
+          db: stubDb({ cursor: clip().createdAt }),
+          api,
+          fanout: okFanout(),
+          log: { ...silentLog, warn, error },
+        },
+        0.005,
+        abort.signal,
+      );
+
+      await Bun.sleep(30);
+      expect(warn).toHaveBeenCalled();
+      expect(error).not.toHaveBeenCalled();
+      expect(capture).not.toHaveBeenCalled();
+
+      at(5);
+      await Bun.sleep(30);
+      expect(capture).toHaveBeenCalledTimes(1);
+
+      // Still the same outage: no second event.
+      at(9);
+      await Bun.sleep(30);
+      expect(capture).toHaveBeenCalledTimes(1);
+
+      // A good round ends the outage, so the next long one reports again.
+      apiDown = false;
+      await Bun.sleep(30);
+      apiDown = true;
+      at(10);
+      await Bun.sleep(30);
+      expect(capture).toHaveBeenCalledTimes(1);
+      at(15);
+      await Bun.sleep(30);
+      expect(capture).toHaveBeenCalledTimes(2);
+      expect(error).not.toHaveBeenCalled();
+
+      abort.abort();
+      await loopDone;
+    } finally {
+      abort.abort();
+      setSystemTime();
+      capture.mockRestore();
+    }
+  });
+
+  test('any other error still goes to error monitoring right away', async () => {
+    const capture = spyOn(Sentry, 'captureException').mockImplementation(() => '');
+    const brokenDb = stubDb();
+    brokenDb.getState = async () => {
+      throw new Error('db blew up');
+    };
+    const abort = new AbortController();
+    try {
+      const loopDone = startPoller(
+        { db: brokenDb, api: stubApi([]), fanout: okFanout(), log: silentLog },
+        3600,
+        abort.signal,
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+      abort.abort();
+      await loopDone;
+      expect(capture).toHaveBeenCalledTimes(1);
+    } finally {
+      capture.mockRestore();
+    }
   });
 });

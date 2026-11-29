@@ -1,5 +1,5 @@
 import { describe, expect, test, mock } from 'bun:test';
-import { createApi } from '../src/api.ts';
+import { ApiUnavailableError, createApi } from '../src/api.ts';
 
 // Builds a fake fetch that returns the given JSON body for any URL, capturing
 // every call site for assertions. Lets us cover createApi without touching the
@@ -126,7 +126,9 @@ describe('createApi timeout', () => {
         });
       })) as unknown as typeof fetch;
     const api = createApi('http://api.test', slowFetch);
-    await expect(api.getFeed({ timeoutMs: 10 })).rejects.toThrow(/timed out after 10ms/);
+    const err = await api.getFeed({ timeoutMs: 10 }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiUnavailableError);
+    expect((err as Error).message).toMatch(/timed out after 10ms/);
   });
 
   test('honours per-call timeoutMs override (autocomplete uses this)', async () => {
@@ -151,5 +153,35 @@ describe('createApi timeout', () => {
     // option is exercised. The actual abort firing is covered by the
     // throws-clear-timeout test above.
     expect(observedTimeout).toBe(0);
+  });
+});
+
+describe('createApi unavailable API', () => {
+  test('a refused connection is an ApiUnavailableError that keeps the cause', async () => {
+    const refused = new TypeError('Unable to connect. Is the computer able to access the url?');
+    const api = createApi(
+      'http://api.test',
+      mock(async () => {
+        throw refused;
+      }) as unknown as typeof fetch,
+    );
+    const err = await api.getFeed().catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiUnavailableError);
+    expect((err as Error).message).toBe(`GET /clips/feed failed: ${String(refused)}`);
+    expect((err as Error).cause).toBe(refused);
+  });
+
+  test.each([502, 503, 504])('a %d from the proxy is an ApiUnavailableError', async (status) => {
+    const api = createApi('http://api.test', statusFetch(status));
+    const err = await api.getFeed().catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiUnavailableError);
+    expect((err as Error).message).toBe(`GET /clips/feed → ${status}`);
+  });
+
+  test.each([400, 404, 500])('a %d is a real error, not an outage', async (status) => {
+    const api = createApi('http://api.test', statusFetch(status));
+    const err = await api.getFeed().catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(err).not.toBeInstanceOf(ApiUnavailableError);
   });
 });
