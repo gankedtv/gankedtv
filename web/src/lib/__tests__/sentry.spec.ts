@@ -1,21 +1,74 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import type { App } from 'vue'
+import type { Router } from 'vue-router'
 import type { Breadcrumb, ErrorEvent } from '@sentry/vue'
 import * as Sentry from '@sentry/vue'
 import {
   beforeSend,
+  initSentry,
   scrubEvent,
   scrubBreadcrumb,
+  scrubSpan,
   reportPlaybackFailure,
   notePlaybackRecovery,
   notePlayerState,
 } from '../sentry'
 import { isReloadingForNewBuild } from '../staleBuild'
 
-vi.mock('@sentry/vue', () => ({ captureMessage: vi.fn(), addBreadcrumb: vi.fn() }))
+vi.mock('@sentry/vue', () => ({
+  captureMessage: vi.fn(),
+  addBreadcrumb: vi.fn(),
+  init: vi.fn(),
+  browserTracingIntegration: vi.fn(),
+  withStaticSpan: vi.fn((callback: unknown) => callback),
+}))
 vi.mock('../staleBuild', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../staleBuild')>()),
   isReloadingForNewBuild: vi.fn(() => false),
 }))
+
+describe('initSentry', () => {
+  it('keeps PII off and sends transactions, which GlitchTip ingests', () => {
+    window.__APP_CONFIG__ = { VITE_SENTRY_DSN: 'https://key@glitchtip.test/1' }
+    try {
+      initSentry({} as App, {} as Router)
+    } finally {
+      delete window.__APP_CONFIG__
+    }
+
+    expect(Sentry.init).toHaveBeenCalledWith(
+      expect.objectContaining({
+        dsn: 'https://key@glitchtip.test/1',
+        dataCollection: {
+          userInfo: false,
+          cookies: false,
+          httpHeaders: false,
+          httpBodies: [],
+          urlQueryParams: {
+            deny: ['token', 'refresh', 'code', 'state', 'access_token', 'id_token'],
+          },
+        },
+        traceLifecycle: 'static',
+        beforeSendSpan: scrubSpan,
+      }),
+    )
+  })
+})
+
+describe('scrubSpan', () => {
+  it('drops sensitive route query attributes and keeps the rest', () => {
+    const span = {
+      data: {
+        'query.refresh': 'rt',
+        'query.Token': 'jwt',
+        'query.page': '2',
+        'params.id': 'clp_01',
+      },
+    }
+
+    expect(scrubSpan(span).data).toEqual({ 'query.page': '2', 'params.id': 'clp_01' })
+  })
+})
 
 describe('scrubEvent', () => {
   it('drops request headers and cookies', () => {

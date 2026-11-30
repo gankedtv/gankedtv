@@ -462,8 +462,12 @@ All three apps ship the official **Sentry SDK** pointed at the self-hosted **Gli
 (Sentry-API-compatible). It is **opt-in and disabled by default** — each SDK no-ops when its DSN is
 unset, the same contract as the IGDB sync and Discord bot. Posture is **errors/crashes + light
 tracing** (sample rate `0.01`); session replay, profiling, and Sentry "logs" are intentionally off
-(GlitchTip doesn't support them). `SendDefaultPii` is `false` everywhere and credential-bearing
-headers/cookies/query params are scrubbed before events leave the app.
+(GlitchTip doesn't support them). PII collection is off everywhere (`SendDefaultPii=false` in the
+API; an explicit `dataCollection` in web and bot, since Sentry JS v11 collects it by default) and
+credential-bearing headers/cookies/query params are scrubbed before events leave the app. GlitchTip
+itself still records the sender's IP on each event unless the project's IP scrubbing is on (the
+default), so keep it on. Web and bot set `traceLifecycle: 'static'`: GlitchTip ingests transactions
+but drops v11's streamed spans.
 
 Create **one GlitchTip project per app** (api / web / discord). Each app's DSN var is distinct, so
 all three can live in a single shared `.env` without colliding — the bot reads the repo-root `.env`

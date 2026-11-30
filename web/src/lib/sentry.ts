@@ -5,7 +5,7 @@ import type { Breadcrumb, ErrorEvent, EventHint } from '@sentry/vue'
 import * as Sentry from '@sentry/vue'
 
 import { config } from '../config'
-import { stripSensitiveParams } from './sensitiveParams'
+import { SENSITIVE_QUERY_KEYS, stripSensitiveParams } from './sensitiveParams'
 import { isChunkLoadError, isReloadingForNewBuild } from './staleBuild'
 
 /** Strip credential-bearing query params from any captured URL string. */
@@ -13,7 +13,7 @@ function redactUrl(url: unknown): unknown {
   return typeof url === 'string' ? stripSensitiveParams(url) : url
 }
 
-/** Drop request headers/cookies and redact sensitive URL params — belt-and-braces with sendDefaultPii=false. */
+/** Drop request headers/cookies and redact sensitive URL params — belt-and-braces with dataCollection. */
 export function scrubEvent(event: ErrorEvent): ErrorEvent {
   if (event.request) {
     event.request.url = redactUrl(event.request.url) as string | undefined
@@ -37,6 +37,16 @@ export function scrubBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb {
     breadcrumb.data.to = redactUrl(breadcrumb.data.to)
   }
   return breadcrumb
+}
+
+/** The router integration copies the route query onto spans as `query.<key>`, unfiltered. */
+export function scrubSpan<T extends { data: Record<string, unknown> }>(span: T): T {
+  for (const key of Object.keys(span.data)) {
+    if (key.startsWith('query.') && SENSITIVE_QUERY_KEYS.has(key.slice(6).toLowerCase())) {
+      delete span.data[key]
+    }
+  }
+  return span
 }
 
 export type PlaybackMode = 'direct' | 'native-hls' | 'hls.js'
@@ -94,8 +104,18 @@ export function initSentry(app: App, router: Router): void {
     integrations: [Sentry.browserTracingIntegration({ router })],
     tracesSampleRate,
     tracePropagationTargets: [config.apiBaseUrl],
-    // PII off; the helpers above scrub defensively.
-    sendDefaultPii: false,
+    // PII off (v11 collects it unless told not to); the helpers above scrub defensively.
+    // urlQueryParams also covers transaction URLs, which beforeSend never sees.
+    dataCollection: {
+      userInfo: false,
+      cookies: false,
+      httpHeaders: false,
+      httpBodies: [],
+      urlQueryParams: { deny: [...SENSITIVE_QUERY_KEYS] },
+    },
+    // GlitchTip drops streamed spans (the v11 default) but ingests transactions.
+    traceLifecycle: 'static',
+    beforeSendSpan: Sentry.withStaticSpan(scrubSpan),
     beforeSend,
     // Errors from scripts that browser extensions inject; GlitchTip has no inbound filter for them.
     denyUrls: [/^chrome-extension:\/\//i, /^moz-extension:\/\//i, /^safari-(web-)?extension:\/\//i],
