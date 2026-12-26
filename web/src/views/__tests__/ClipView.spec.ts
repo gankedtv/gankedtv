@@ -434,6 +434,25 @@ describe('ClipView playback errors', () => {
     expect(onWindowError).not.toHaveBeenCalled()
   })
 
+  it('switches to hls.js when native HLS fails to play the stream', async () => {
+    // Chromium answers "maybe" for HLS but can fail to parse the ladder.
+    vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockImplementation((type: string) =>
+      type.includes('mpegurl') ? 'maybe' : '',
+    )
+    hlsMock.supported = true
+    getDetail.mockResolvedValue(makeDetail({ videoCodec: 'av1' }))
+    getStream.mockResolvedValue({ status: 'ready', hlsUrl: 'https://cache.test/master.m3u8' })
+    const wrapper = await mountClip()
+    expect(video(wrapper).getAttribute('src')).toBe('https://cache.test/master.m3u8')
+    expect(hlsMock.instances).toHaveLength(0)
+
+    await failMedia(wrapper)
+
+    expect(hlsMock.instances).toHaveLength(1)
+    expect(wrapper.text()).not.toContain(PLAYBACK_ERROR)
+    expect(reportPlaybackFailure).not.toHaveBeenCalled()
+  })
+
   describe('with hls.js', () => {
     beforeEach(() => {
       hlsMock.supported = true

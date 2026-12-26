@@ -89,6 +89,8 @@ const MAX_RECOVERIES = 3
 let recoveriesLeft = MAX_RECOVERIES
 let awaitingPlayback = false
 let forceJit = false
+// Chromium claims native HLS but can fail to parse the ladder; after that, use hls.js.
+let forceHlsJs = false
 // Where a restart picks up: a recovery shouldn't turn a failed seek into a replay from 0:00.
 let resumeFrom: { time: number; paused: boolean } | null = null
 let skipAutoplay = false
@@ -238,6 +240,7 @@ async function loadClip(isPoll = false) {
     recoveriesLeft = MAX_RECOVERIES
     awaitingPlayback = false
     forceJit = false
+    forceHlsJs = false
   }
   errored.value = false
   try {
@@ -512,7 +515,7 @@ function failJitPlayback() {
 
 // Attach an HLS stream: native on Safari, hls.js (with a Plyr quality menu) elsewhere.
 function attachHlsStream(el: HTMLVideoElement, hlsUrl: string) {
-  if (el.canPlayType('application/vnd.apple.mpegurl') !== '') {
+  if (!forceHlsJs && el.canPlayType('application/vnd.apple.mpegurl') !== '') {
     el.src = hlsUrl
     watchMediaElement(el, 'native-hls')
     player = new Plyr(el, { controls: BASE_CONTROLS, tooltips: { controls: true, seek: true } })
@@ -623,6 +626,7 @@ async function recoverOrFail(failure: PlaybackFailure) {
   awaitingPlayback = true
 
   if (failure.mode !== 'direct') {
+    if (failure.mode === 'native-hls' && Hls.isSupported()) forceHlsJs = true
     notePlaybackRecovery('Stream playback failed; re-requesting the stream', { ...failure })
     restartPlayer()
     return
