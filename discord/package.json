@@ -20,22 +20,22 @@
     "test:coverage": "bun test --coverage --coverage-reporter=text --coverage-reporter=lcov && bun run scripts/check-coverage.ts"
   },
   "dependencies": {
-    "@sentry/bun": "^11.20.0",
-    "discord.js": "^14.28.1",
-    "postgres": "^4.1.1",
+    "@sentry/bun": "^11.30.0",
+    "discord.js": "^14.29.0",
+    "postgres": "^4.4.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@typescript/native": "npm:typescript@~7.0.2",
-    "@types/bun": "^1.4.5",
-    "@types/node": "^26.6.11",
-    "eslint": "^10.15.0",
-    "eslint-config-prettier": "^10.1.8",
+    "@types/bun": "^1.5.0",
+    "@types/node": "^26.6.12",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
     "npm-run-all2": "^9.1.0",
-    "oxlint": "^1.95.0",
-    "prettier": "^3.10.1",
+    "oxlint": "^1.100.0",
+    "prettier": "^3.10.3",
     "typescript": "npm:@typescript/typescript6@~6.0.2",
-    "typescript-eslint": "^8.74.0"
+    "typescript-eslint": "^8.79.0"
   }
 }
